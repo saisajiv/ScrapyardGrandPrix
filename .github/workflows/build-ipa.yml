@@ -1,0 +1,97 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "**/*.swift"
+      - "**/*.xcodeproj/**"
+      - ".github/workflows/build-ipa.yml"
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Find Xcode project
+        id: find
+        run: |
+          PROJ=$(find . -name "ScrapyardGrandPrix.xcodeproj" -maxdepth 4 -print -quit)
+          if [ -z "$PROJ" ]; then echo "ScrapyardGrandPrix.xcodeproj not found"; exit 1; fi
+          echo "project=$PROJ" >> "$GITHUB_OUTPUT"
+          echo "Found project: $PROJ"
+          xcodebuild -version
+
+      - name: Ensure app icons exist
+        run: |
+          PROJ_DIR=$(dirname "${{ steps.find.outputs.project }}")
+          ICONSET="$PROJ_DIR/ScrapyardGrandPrix/Assets.xcassets/AppIcon.appiconset"
+          SRC=""
+          for c in "$PROJ_DIR/ScrapyardGrandPrix/icon-512.png" "icon-512.png" "$PROJ_DIR/icon-512.png"; do
+            if [ -f "$c" ]; then SRC="$c"; break; fi
+          done
+          if [ -z "$SRC" ]; then echo "No source icon-512.png found"; exit 1; fi
+          gen() { if [ ! -f "$ICONSET/$1" ]; then sips -z "$2" "$2" "$SRC" --out "$ICONSET/$1" >/dev/null; echo "generated $1"; fi; }
+          gen icon-iphone-20x20@2x.png 40
+          gen icon-iphone-20x20@3x.png 60
+          gen icon-iphone-29x29@2x.png 58
+          gen icon-iphone-29x29@3x.png 87
+          gen icon-iphone-40x40@2x.png 80
+          gen icon-iphone-40x40@3x.png 120
+          gen icon-iphone-60x60@2x.png 120
+          gen icon-iphone-60x60@3x.png 180
+          gen icon-ipad-20x20@1x.png 20
+          gen icon-ipad-20x20@2x.png 40
+          gen icon-ipad-29x29@1x.png 29
+          gen icon-ipad-29x29@2x.png 58
+          gen icon-ipad-40x40@1x.png 40
+          gen icon-ipad-40x40@2x.png 80
+          gen icon-ipad-76x76@2x.png 152
+          gen icon-ipad-83_5x83_5@2x.png 167
+          gen icon-ios-marketing-1024x1024@1x.png 1024
+          ls "$ICONSET"
+
+      - name: Build unsigned Release app
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project "${{ steps.find.outputs.project }}" \
+            -scheme ScrapyardGrandPrix \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log
+
+      - name: Package unsigned IPA
+        run: |
+          APP=$(find build -name "ScrapyardGrandPrix.app" -path "*Release-iphoneos*" -print -quit)
+          if [ -z "$APP" ]; then echo "Built .app not found"; find build -name "*.app"; exit 1; fi
+          echo "App: $APP"
+          ls -la "$APP"
+          rm -rf Payload Scrapyard-Grand-Prix-unsigned.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -r Scrapyard-Grand-Prix-unsigned.ipa Payload
+          ls -lh Scrapyard-Grand-Prix-unsigned.ipa
+          unzip -l Scrapyard-Grand-Prix-unsigned.ipa | head -40
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Scrapyard-Grand-Prix-unsigned-ipa
+          path: Scrapyard-Grand-Prix-unsigned.ipa
+          retention-days: 30
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          retention-days: 7
