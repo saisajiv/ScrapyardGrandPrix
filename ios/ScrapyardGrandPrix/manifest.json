@@ -1,0 +1,25 @@
+{
+  "name": "Scrapyard Grand Prix",
+  "short_name": "Scrapyard GP",
+  "description": "Build a junk kart with rockets and wings, then race three unlockable worlds.",
+  "start_url": "/ScrapyardGrandPrix/",
+  "scope": "/ScrapyardGrandPrix/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#1d1a17",
+  "theme_color": "#1d1a17",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
